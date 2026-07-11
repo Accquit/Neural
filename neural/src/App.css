@@ -1,0 +1,60 @@
+@import "tailwindcss";
+@config "../tailwind.config.js";
+
+/* 
+  Force transparent at every level — inline styles in index.html also do this
+  to ensure nothing in the CSS pipeline overrides it.
+*/
+html,
+body,
+#root {
+  background: transparent !important;
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+#root {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+/*
+  Single glass container — owns ALL visual properties.
+  overflow:hidden + border-radius together clip backdrop-filter correctly in WebView2.
+  isolation:isolate prevents backdrop-filter from bleeding to parent stacking contexts.
+*/
+.glass-panel {
+  width: 100%;
+  height: 100%;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+
+  /* Rounded corners — Match Windows 11 default OS radius perfectly */
+  border-radius: 8px;
+  overflow: hidden;
+  isolation: isolate;
+
+  /* Glass effect */
+  background: rgba(18, 18, 20, 0.95);
+  backdrop-filter: blur(48px) saturate(1.5);
+  -webkit-backdrop-filter: blur(48px) saturate(1.5);
+
+  /* Subtle border */
+  border: 1px solid rgba(255, 255, 255, 0.07);
+
+  color: #fff;
+  -webkit-font-smoothing: antialiased;
+  font-family: 'Inter', ui-sans-serif, system-ui, sans-serif;
+}
+
+.custom-scrollbar::-webkit-scrollbar {
+  width: 0;
+  background: transparent;
+}
