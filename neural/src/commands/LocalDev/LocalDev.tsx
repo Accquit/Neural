@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { Server, Globe, Folder, Terminal, Monitor, Cpu, Activity, Clock, Trash2, Code2, Database } from 'lucide-react';
 

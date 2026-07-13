@@ -16,6 +16,8 @@ import { FocusMode } from './FocusMode/FocusMode';
 import { WorkspaceList } from './Workspace/WorkspaceList';
 import { AppsDashboard } from './Apps/AppsDashboard';
 import { LocalDev } from './LocalDev';
+import { ThemesDashboard } from './Settings/ThemesDashboard';
+import { AIProvidersDashboard } from './Settings/AIProviders/AIProvidersDashboard';
 // ─── Category Definitions ─────────────────────────────────────────────────
 export const CATEGORIES: CategoryDef[] = [
   {
@@ -284,6 +286,7 @@ export const COMMAND_REGISTRY: CommandModule[] = [
     category: 'settings',
     keywords: ['ai', 'gemini', 'openai', 'ollama', 'api', 'key', 'provider'],
     icon: Bot,
+    view: AIProvidersDashboard,
   },
   {
     id: 'themes',
@@ -292,6 +295,7 @@ export const COMMAND_REGISTRY: CommandModule[] = [
     category: 'settings',
     keywords: ['theme', 'color', 'dark', 'light', 'appearance', 'ui'],
     icon: Palette,
+    view: ThemesDashboard,
   },
   {
     id: 'hotkeys',

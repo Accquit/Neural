@@ -7,11 +7,12 @@ export default {
   theme: {
     extend: {
       colors: {
-        windowBg: 'rgba(28, 28, 30, 0.85)', 
-        surfaceHover: 'rgba(255, 255, 255, 0.12)',
-        border: 'rgba(255, 255, 255, 0.12)',
-        textMain: '#FFFFFF',
-        textMuted: '#A3A3A3',
+        windowBg: 'var(--windowBg)', 
+        surfaceHover: 'var(--surfaceHover)',
+        border: 'var(--border)',
+        textMain: 'var(--textMain)',
+        textMuted: 'var(--textMuted)',
+        accent: 'var(--accent)',
       },
       fontFamily: {
         sans: ['Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],

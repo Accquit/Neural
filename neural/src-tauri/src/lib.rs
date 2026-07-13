@@ -45,6 +45,32 @@ fn find_projects(dir: &Path, depth: u8, projects: &mut Vec<Project>) {
 }
 
 #[tauri::command]
+fn update_window_bounds(has_left: bool, right_width: i32, window: tauri::Window) {
+    if let Ok(Some(monitor)) = window.current_monitor() {
+        let scale_factor = monitor.scale_factor();
+        let monitor_size = monitor.size();
+        let monitor_pos = monitor.position();
+        
+        let launcher_logical_w = 640;
+        let left_logical_w = if has_left { 300 } else { 0 };
+        
+        let total_logical_w = left_logical_w + launcher_logical_w + right_width;
+        let total_physical_w = (total_logical_w as f64 * scale_factor) as i32;
+        let launcher_physical_w = (launcher_logical_w as f64 * scale_factor) as i32;
+        let launcher_physical_h = (450.0 * scale_factor) as i32;
+        
+        let launcher_screen_x = monitor_pos.x + (monitor_size.width as i32 - launcher_physical_w) / 2;
+        let launcher_screen_y = monitor_pos.y + (monitor_size.height as i32 - launcher_physical_h) / 2;
+        
+        let left_physical_w = (left_logical_w as f64 * scale_factor) as i32;
+        let window_screen_x = launcher_screen_x - left_physical_w;
+        
+        let _ = window.set_size(tauri::Size::Physical(tauri::PhysicalSize::new(total_physical_w as u32, launcher_physical_h as u32)));
+        let _ = window.set_position(tauri::Position::Physical(tauri::PhysicalPosition::new(window_screen_x, launcher_screen_y)));
+    }
+}
+
+#[tauri::command]
 fn scan_projects(base_paths: Vec<String>) -> Vec<Project> {
     let mut projects = Vec::new();
     for path_str in base_paths {
@@ -485,7 +511,25 @@ pub fn run() {
                                 } else {
                                     let _ = window.show();
                                     let _ = window.set_focus();
-                                    let _ = window.center();
+                                    
+                                    // Deterministic centering based on canonical launcher bounds (640x450)
+                                    // This prevents the launcher from drifting when a Quick Panel is open.
+                                    if let Ok(Some(monitor)) = window.current_monitor() {
+                                        let scale_factor = monitor.scale_factor();
+                                        let monitor_size = monitor.size();
+                                        let monitor_pos = monitor.position();
+                                        
+                                        let launcher_w = (640.0 * scale_factor) as i32;
+                                        let launcher_h = (450.0 * scale_factor) as i32;
+                                        
+                                        let center_x = monitor_pos.x + (monitor_size.width as i32 - launcher_w) / 2;
+                                        let center_y = monitor_pos.y + (monitor_size.height as i32 - launcher_h) / 2;
+                                        
+                                        let _ = window.set_position(tauri::Position::Physical(tauri::PhysicalPosition::new(center_x, center_y)));
+                                    } else {
+                                        // Fallback if monitor detection fails
+                                        let _ = window.center();
+                                    }
                                 }
                             }
                         }
@@ -523,7 +567,7 @@ pub fn run() {
     builder
         .manage(apps_state)
         .invoke_handler(tauri::generate_handler![
-            scan_projects, open_in_vscode, get_project_status, open_in_terminal, reveal_in_explorer, open_in_cursor,
+            update_window_bounds, scan_projects, open_in_vscode, get_project_status, open_in_terminal, reveal_in_explorer, open_in_cursor,
             get_system_stats, get_clipboard_history, copy_to_clipboard, get_media_info, control_media,
             apps::get_apps, apps::refresh_apps, apps::launch_app,
             local_dev::get_local_services, local_dev::kill_process

@@ -232,4 +232,20 @@ export class SpotifyService {
     const t = type.join(',');
     return this.fetchApi(`/search?q=${q}&type=${t}`);
   }
+
+  static async getQueue() {
+    return this.fetchApi('/me/player/queue');
+  }
+
+  static async checkSavedTracks(ids: string[]) {
+    return this.fetchApi(`/me/tracks/contains?ids=${ids.join(',')}`);
+  }
+
+  static async saveTracks(ids: string[]) {
+    return this.fetchApi(`/me/tracks?ids=${ids.join(',')}`, { method: 'PUT' });
+  }
+
+  static async removeTracks(ids: string[]) {
+    return this.fetchApi(`/me/tracks?ids=${ids.join(',')}`, { method: 'DELETE' });
+  }
 }
