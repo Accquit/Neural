@@ -18,6 +18,8 @@ import { AppsDashboard } from './Apps/AppsDashboard';
 import { LocalDev } from './LocalDev';
 import { ThemesDashboard } from './Settings/ThemesDashboard';
 import { AIProvidersDashboard } from './Settings/AIProviders/AIProvidersDashboard';
+import { GitStatus } from './Git/GitStatus';
+
 // ─── Category Definitions ─────────────────────────────────────────────────
 export const CATEGORIES: CategoryDef[] = [
   {
@@ -163,6 +165,7 @@ export const COMMAND_REGISTRY: CommandModule[] = [
     category: 'git',
     keywords: ['status', 'changes', 'dirty', 'clean'],
     icon: CheckSquare,
+    view: GitStatus,
   },
   {
     id: 'git-commit',

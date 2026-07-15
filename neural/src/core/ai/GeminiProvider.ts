@@ -6,15 +6,7 @@ export const GeminiProvider: AIProvider = {
   
   async generateText(prompt: string, config: AIProviderConfig): Promise<AIResponse> {
     if (!config.apiKey || config.apiKey === 'mock') {
-      await new Promise(r => setTimeout(r, 800));
-      return {
-        text: JSON.stringify({
-          summary: "Added reveal_in_explorer command and separated ProjectDashboard into a reusable component.",
-          state: "Workspace and Continue commands are implemented.",
-          nextSteps: ["Implement AI Workspace Memory", "Wire up Gemini API call", "Design AI summary widget"],
-          blockers: []
-        })
-      };
+      throw new Error("API key is not configured. Please set your Gemini API key in Settings -> AI Providers.");
     }
     
     try {
@@ -24,10 +16,7 @@ export const GeminiProvider: AIProvider = {
           'Content-Type': 'application/json'
         },
         body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: {
-             responseMimeType: "application/json",
-          }
+          contents: [{ parts: [{ text: prompt }] }]
         })
       });
       

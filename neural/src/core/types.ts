@@ -7,7 +7,8 @@ export type CommandCategory =
   | 'ai'
   | 'git'
   | 'system'
-  | 'settings';
+  | 'settings'
+  | 'apps';
 
 export interface SystemStats {
   cpu_usage: number;
@@ -33,6 +34,7 @@ export interface CommandModule {
   category: CommandCategory;
   keywords?: string[];
   icon: LucideIcon;
+  iconUrl?: string;
   shortcut?: string[];
   /** If set, renders this React component. If absent, the category list handles navigation. */
   view?: React.FC;

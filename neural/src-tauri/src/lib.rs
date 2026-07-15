@@ -300,6 +300,7 @@ fn open_in_cursor(path: String) -> Result<(), String> {
 
 pub mod apps;
 pub mod local_dev;
+pub mod git;
 
 #[derive(Serialize)]
 pub struct MediaInfo {
@@ -490,6 +491,7 @@ pub fn run() {
         })
         .manage(ClipboardState(history_arc))
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_store::Builder::new().build())
         .setup(|app| {
             use tauri::Manager;
             use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
@@ -570,7 +572,8 @@ pub fn run() {
             update_window_bounds, scan_projects, open_in_vscode, get_project_status, open_in_terminal, reveal_in_explorer, open_in_cursor,
             get_system_stats, get_clipboard_history, copy_to_clipboard, get_media_info, control_media,
             apps::get_apps, apps::refresh_apps, apps::launch_app,
-            local_dev::get_local_services, local_dev::kill_process
+            local_dev::get_local_services, local_dev::kill_process,
+            git::get_git_status, git::get_file_diff, git::stage_file, git::unstage_file, git::stage_all, git::commit, git::get_staged_diff_string
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

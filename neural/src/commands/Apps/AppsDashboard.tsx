@@ -1,20 +1,30 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { motion } from 'framer-motion';
-import { Search, LayoutGrid } from 'lucide-react';
+import { Search, LayoutGrid, Star } from 'lucide-react';
 import { invoke } from '@tauri-apps/api/core';
 import { convertFileSrc } from '@tauri-apps/api/core';
+import { LazyStore } from '@tauri-apps/plugin-store';
+import Fuse from 'fuse.js';
 import { useNavigation } from '../../core/NavigationContext';
 import { Footer } from '../../components/Footer';
 import { CommandItem } from '../../components/CommandItem';
 import { AppEntry } from '../../core/types';
 
-const DEFAULT_FAVORITES = ["Discord", "Antigravity", "Spotify", "Google Chrome"];
+interface AppStats {
+  launchCount: number;
+  lastLaunched: number;
+  isFavorite: boolean;
+}
+
+type StoreData = Record<string, AppStats>;
+const store = new LazyStore('apps_stats.json');
 
 export function AppsDashboard() {
-  const [apps, setApps] = useState<AppEntry[]>([]);
+  const [rawApps, setRawApps] = useState<AppEntry[]>([]);
+  const [appStats, setAppStats] = useState<StoreData>({});
   const [query, setQuery] = useState('');
   
-  const [focusedSection, setFocusedSection] = useState<'favorites' | 'list'>('favorites');
+  const [focusedSection, setFocusedSection] = useState<'favorites' | 'list'>('list');
   const [favoriteIndex, setFavoriteIndex] = useState(0);
   const [listIndex, setListIndex] = useState(0);
   
@@ -22,70 +32,115 @@ export function AppsDashboard() {
   const { pop } = useNavigation();
 
   useEffect(() => {
-    async function loadApps() {
+    async function init() {
       try {
         const loadedApps: AppEntry[] = await invoke('get_apps');
-        setApps(loadedApps);
+        setRawApps(loadedApps);
+        
+        await store.init();
+        const data = await store.get<StoreData>('stats') || {};
+        setAppStats(data);
       } catch (err) {
-        console.error("Failed to load apps:", err);
+        console.error("Failed to load apps or store:", err);
       }
     }
-    loadApps();
+    init();
     inputRef.current?.focus();
   }, []);
 
+  const mergedApps = useMemo(() => {
+    return rawApps.map(app => {
+      const stats = appStats[app.shortcut_path] || { launchCount: 0, lastLaunched: 0, isFavorite: false };
+      return {
+        ...app,
+        ...stats
+      };
+    });
+  }, [rawApps, appStats]);
+
   const favorites = useMemo(() => {
-    const favs: AppEntry[] = [];
-    for (const favName of DEFAULT_FAVORITES) {
-      const match = apps.find(a => a.name.toLowerCase().includes(favName.toLowerCase()));
-      if (match) favs.push(match);
-    }
-    return favs;
-  }, [apps]);
+    return mergedApps.filter(app => app.isFavorite);
+  }, [mergedApps]);
 
   const filteredApps = useMemo(() => {
     if (!query) {
-      return [...apps].sort((a, b) => {
-        if (a.launch_count !== b.launch_count) return b.launch_count - a.launch_count;
-        return (b.last_launched || 0) - (a.last_launched || 0);
+      return [...mergedApps].sort((a, b) => {
+        if (a.launchCount !== b.launchCount) return b.launchCount - a.launchCount;
+        if (a.lastLaunched !== b.lastLaunched) return b.lastLaunched - a.lastLaunched;
+        return a.name.localeCompare(b.name);
       });
     }
-    const lowerQuery = query.toLowerCase();
-    return apps.filter(app => app.name.toLowerCase().includes(lowerQuery));
-  }, [apps, query]);
+
+    const fuse = new Fuse(mergedApps, {
+      keys: ['name'],
+      threshold: 0.3,
+      shouldSort: true
+    });
+    
+    return fuse.search(query).map(result => result.item);
+  }, [mergedApps, query]);
 
   useEffect(() => {
     setListIndex(0);
     if (query.length > 0) {
       setFocusedSection('list');
+    } else if (favorites.length === 0) {
+      setFocusedSection('list');
+    } else if (!query && favorites.length > 0 && focusedSection !== 'favorites') {
+      // Auto focus favorites if we just cleared the search and favorites exist
+      setFocusedSection('favorites');
     }
-  }, [query]);
+  }, [query, favorites.length]);
 
-  // Ensure favoriteIndex is within bounds if favorites change
   useEffect(() => {
     if (favorites.length > 0 && favoriteIndex >= favorites.length) {
-      setFavoriteIndex(0);
+      setFavoriteIndex(Math.max(0, favorites.length - 1));
     }
   }, [favorites, favoriteIndex]);
 
-  const launchApp = async (app: AppEntry) => {
+  const updateStats = async (path: string, updates: Partial<AppStats>) => {
+    setAppStats(prev => {
+      const current = prev[path] || { launchCount: 0, lastLaunched: 0, isFavorite: false };
+      const next = { ...current, ...updates };
+      const nextStore = { ...prev, [path]: next };
+      store.set('stats', nextStore).then(() => store.save()).catch(console.error);
+      return nextStore;
+    });
+  };
+
+  const launchApp = async (app: AppEntry & AppStats) => {
     try {
+      await updateStats(app.shortcut_path, {
+        launchCount: (app.launchCount || 0) + 1,
+        lastLaunched: Date.now() / 1000
+      });
       await invoke('launch_app', { shortcutPath: app.shortcut_path });
-      setApps(prev => prev.map(a => 
-        a.shortcut_path === app.shortcut_path 
-          ? { ...a, launch_count: a.launch_count + 1, last_launched: Date.now() / 1000 } 
-          : a
-      ));
       pop();
     } catch (err) {
       console.error("Failed to launch app:", err);
     }
   };
 
+  const toggleFavorite = (appPath: string) => {
+    const isFav = appStats[appPath]?.isFavorite || false;
+    updateStats(appPath, { isFavorite: !isFav });
+  };
+
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Escape') {
       e.preventDefault();
       pop();
+      return;
+    }
+
+    // Toggle favorite with Ctrl+F
+    if (e.ctrlKey && e.key === 'f') {
+      e.preventDefault();
+      if (focusedSection === 'favorites' && favorites[favoriteIndex]) {
+        toggleFavorite(favorites[favoriteIndex].shortcut_path);
+      } else if (focusedSection === 'list' && filteredApps[listIndex]) {
+        toggleFavorite(filteredApps[listIndex].shortcut_path);
+      }
       return;
     }
 
@@ -136,7 +191,6 @@ export function AppsDashboard() {
         e.preventDefault();
         if (listIndex === 0 && favorites.length > 0 && !query) {
           setFocusedSection('favorites');
-          // Pick a reasonable favorite index, e.g., bottom row
         } else {
           setListIndex(prev => (prev - 1 + filteredApps.length) % Math.max(filteredApps.length, 1));
         }
@@ -169,7 +223,7 @@ export function AppsDashboard() {
                     }}
                     onClick={() => launchApp(app)}
                     className={`
-                      relative flex flex-col items-center justify-center p-4 rounded-2xl cursor-pointer transition-all duration-200
+                      group relative flex flex-col items-center justify-center p-4 rounded-2xl cursor-pointer transition-all duration-200
                       ${isActive 
                         ? 'bg-white/10 border border-white/20 shadow-[0_8px_16px_rgba(0,0,0,0.3)] shadow-white/5' 
                         : 'bg-white/5 border border-white/5 shadow-sm hover:bg-white/[0.07] hover:border-white/10'
@@ -183,6 +237,14 @@ export function AppsDashboard() {
                         transition={{ type: "spring", bounce: 0.2, duration: 0.4 }}
                       />
                     )}
+                    
+                    <button 
+                      onClick={(e) => { e.stopPropagation(); toggleFavorite(app.shortcut_path); }}
+                      className="absolute top-2 right-2 p-1 opacity-0 group-hover:opacity-100 hover:bg-white/10 rounded transition-opacity"
+                    >
+                      <Star size={12} className="fill-accent text-accent" />
+                    </button>
+
                     <div className="w-14 h-14 mb-3 flex items-center justify-center bg-black/20 rounded-xl shadow-inner p-2.5">
                       {app.icon_path ? (
                         <img src={convertFileSrc(app.icon_path)} alt={app.name} className="w-full h-full object-contain filter drop-shadow-md" />
@@ -230,27 +292,33 @@ export function AppsDashboard() {
           ) : (
             <div className="space-y-0.5">
               {filteredApps.map((app, idx) => (
-                <CommandItem
-                  key={app.shortcut_path}
-                  id={app.shortcut_path}
-                  title={app.name.replace(/\.lnk$/i, '')}
-                  subtitle={app.launch_count > 0 ? `Launched ${app.launch_count} times` : undefined}
-                  icon={LayoutGrid}
-                  iconUrl={app.icon_path ? convertFileSrc(app.icon_path) : undefined}
-                  active={focusedSection === 'list' && listIndex === idx}
-                  onMouseEnter={() => {
-                    setFocusedSection('list');
-                    setListIndex(idx);
-                  }}
-                  onClick={() => launchApp(app)}
-                />
+                <div key={app.shortcut_path} className="relative group">
+                   <CommandItem
+                    id={app.shortcut_path}
+                    title={app.name.replace(/\.lnk$/i, '')}
+                    subtitle={app.launchCount > 0 ? `Launched ${app.launchCount} times` : undefined}
+                    icon={LayoutGrid}
+                    iconUrl={app.icon_path ? convertFileSrc(app.icon_path) : undefined}
+                    active={focusedSection === 'list' && listIndex === idx}
+                    onMouseEnter={() => {
+                      setFocusedSection('list');
+                      setListIndex(idx);
+                    }}
+                    onClick={() => launchApp(app)}
+                  />
+                  {focusedSection === 'list' && listIndex === idx && (
+                    <div className="absolute right-4 top-1/2 -translate-y-1/2 text-[10px] text-textMuted/50 flex items-center gap-1 font-medium bg-black/40 px-2 py-1 rounded">
+                      <span>Ctrl+F to {app.isFavorite ? 'Unpin' : 'Pin'}</span>
+                    </div>
+                  )}
+                </div>
               ))}
             </div>
           )}
         </div>
       </div>
 
-      <Footer hint="Enter to launch • Tab to switch sections • Arrows to navigate" />
+      <Footer hint="Enter to launch • Ctrl+F to pin/unpin • Arrows to navigate" />
     </div>
   );
 }

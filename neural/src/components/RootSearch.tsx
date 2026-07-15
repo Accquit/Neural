@@ -1,11 +1,14 @@
-import { useState, useRef, useEffect } from 'react';
-import { Search, Play, ChevronRight } from 'lucide-react';
+import { useState, useRef, useEffect, useMemo } from 'react';
+import { Search, Play, ChevronRight, AppWindow } from 'lucide-react';
 import { motion, AnimatePresence, Variants } from 'framer-motion';
+import { invoke, convertFileSrc } from '@tauri-apps/api/core';
+import { getCurrentWindow } from '@tauri-apps/api/window';
+import Fuse from 'fuse.js';
 import { Footer } from './Footer';
 import { CategoryView } from './CategoryView';
 import { useNavigation } from '../core/NavigationContext';
 import { CATEGORIES, searchCommands } from '../commands';
-import { CategoryDef, CommandModule } from '../core/types';
+import { CategoryDef, CommandModule, AppEntry } from '../core/types';
 import { cn } from '../lib/utils';
 import { Continue } from '../commands/Continue/Continue';
 
@@ -30,7 +33,37 @@ export function RootSearch() {
   const inputRef = useRef<HTMLInputElement>(null);
   const { push } = useNavigation();
 
-  const searchResults = query.trim() ? searchCommands(query) : [];
+  const [apps, setApps] = useState<AppEntry[]>([]);
+  const appFuse = useMemo(() => new Fuse(apps, { keys: ['name'], threshold: 0.3 }), [apps]);
+
+  useEffect(() => {
+    invoke<AppEntry[]>('get_apps').then(setApps).catch(console.error);
+  }, []);
+
+  const searchResults = useMemo(() => {
+    if (!query.trim()) return [];
+    
+    const baseResults = searchCommands(query);
+    
+    const appResults = appFuse.search(query.trim()).map(r => {
+      const app = r.item;
+      return {
+        id: app.shortcut_path,
+        title: app.name.replace(/\.lnk$/i, ''),
+        description: 'Application',
+        category: 'apps',
+        icon: AppWindow,
+        iconUrl: app.icon_path ? convertFileSrc(app.icon_path) : undefined,
+        action: () => {
+          invoke('launch_app', { shortcutPath: app.shortcut_path }).catch(console.error);
+          getCurrentWindow().hide();
+        }
+      } as CommandModule;
+    });
+
+    return [...baseResults, ...appResults].slice(0, 50);
+  }, [query, appFuse]);
+
   const isSearching = query.trim().length > 0;
 
   const rootItems: RootItem[] = [
@@ -139,7 +172,8 @@ export function RootSearch() {
                   </div>
                   {searchResults.map((cmd, idx) => {
                     const CmdIcon = cmd.icon;
-                    const catDef = CATEGORIES.find(c => c.id === cmd.category);
+                    const catDef = CATEGORIES.find(c => c.id === cmd.category) 
+                      || (cmd.category === 'apps' ? { id: 'apps', label: 'Apps', color: 'text-blue-400', icon: AppWindow, description: '' } as CategoryDef : undefined);
                     const isActive = idx === activeIndex;
                     return (
                       <motion.div
@@ -157,7 +191,11 @@ export function RootSearch() {
                             'w-8 h-8 rounded-lg flex items-center justify-center shrink-0',
                             isActive ? `bg-white/10 ${catDef?.color ?? 'text-textMuted'}` : 'bg-white/[0.04] text-textMuted'
                           )}>
-                            <CmdIcon size={15} strokeWidth={2} />
+                            {cmd.iconUrl ? (
+                              <img src={cmd.iconUrl} alt={cmd.title} className="w-5 h-5 object-contain filter drop-shadow-md" />
+                            ) : (
+                              <CmdIcon size={15} strokeWidth={2} />
+                            )}
                           </div>
                           <div className="flex flex-col min-w-0">
                             <span className="text-[14px] font-medium text-textMain truncate">{cmd.title}</span>
