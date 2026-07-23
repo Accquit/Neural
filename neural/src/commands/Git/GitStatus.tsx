@@ -6,29 +6,12 @@ import { useNavigation } from '../../core/NavigationContext';
 import { GitDiffViewer } from './GitDiffViewer';
 import { cn } from '../../lib/utils';
 import { AIService } from '../../core/ai/AIService';
+import { useWorkspaceContext } from '../../core/workspace/WorkspaceContext';
 
-interface GitStatusResponse {
-  is_repo: boolean;
-  repo_name: string | null;
-  branch: string | null;
-  ahead: number | null;
-  behind: number | null;
-  modified: string[];
-  staged: string[];
-  untracked: string[];
-  conflicted: string[];
-}
-
-interface Project {
-  name: string;
-  path: string;
-  updated_at: number;
-}
 
 export function GitStatus() {
-  const [status, setStatus] = useState<GitStatusResponse | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [activeRepoPath, setActiveRepoPath] = useState<string | null>(null);
+  const { git: status, activeProject, refreshGit, isLoading } = useWorkspaceContext();
+  const activeRepoPath = activeProject?.absolutePath;
   const [activeIndex, setActiveIndex] = useState(0);
   const { pop, push } = useNavigation();
 
@@ -75,49 +58,13 @@ ${diffString}`;
     }
   };
 
-  const loadStatus = async () => {
-    try {
-      const scanPaths = ['d:\\comeback\\new projs'];
-      const projects = await invoke<Project[]>('scan_projects', { basePaths: scanPaths });
-      
-      if (projects.length > 0) {
-        const currentProject = projects[0];
-        setActiveRepoPath(currentProject.path);
-        const gitStat = await invoke<GitStatusResponse>('get_git_status', { path: currentProject.path });
-        setStatus(gitStat);
-      } else {
-        setStatus({
-          is_repo: false,
-          repo_name: null,
-          branch: null,
-          ahead: null,
-          behind: null,
-          modified: [],
-          staged: [],
-          untracked: [],
-          conflicted: []
-        });
-      }
-    } catch (err) {
-      console.error("Failed to load git status:", err);
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    loadStatus();
-    
-    // Auto-refresh every 2 seconds to keep it live
-    const interval = setInterval(loadStatus, 2000);
-    return () => clearInterval(interval);
-  }, []);
+  // Use the context for status, no need for local loadStatus loop
 
   const flattenedFiles = status ? [
-    ...status.conflicted.map(f => ({ file: f, category: 'Conflicted' })),
-    ...status.staged.map(f => ({ file: f, category: 'Staged' })),
-    ...status.modified.map(f => ({ file: f, category: 'Modified' })),
-    ...status.untracked.map(f => ({ file: f, category: 'Untracked' }))
+    ...status.conflictedFiles.map(f => ({ file: f, category: 'Conflicted' })),
+    ...status.stagedFiles.map(f => ({ file: f, category: 'Staged' })),
+    ...status.modifiedFiles.map(f => ({ file: f, category: 'Modified' })),
+    ...status.untrackedFiles.map(f => ({ file: f, category: 'Untracked' }))
   ] : [];
 
   useEffect(() => {
@@ -142,7 +89,7 @@ ${diffString}`;
               setIsCommitOpen(false);
               setCommitMessage('');
               setToastMsg("Committed successfully");
-              loadStatus();
+              refreshGit();
             } catch (err) {
               console.error(err);
               setToastMsg("Commit failed");
@@ -163,7 +110,7 @@ ${diffString}`;
 
       if (e.ctrlKey && e.key === 'Enter') {
         e.preventDefault();
-        if (status?.staged && status.staged.length > 0) {
+        if (status?.stagedCount && status.stagedCount > 0) {
           setIsCommitOpen(true);
         } else {
           setToastMsg("Nothing staged to commit");
@@ -175,7 +122,7 @@ ${diffString}`;
         e.preventDefault();
         if (activeRepoPath) {
           await invoke('stage_all', { repoPath: activeRepoPath });
-          loadStatus();
+          refreshGit();
           setToastMsg("Staged all changes");
         }
         return;
@@ -194,10 +141,10 @@ ${diffString}`;
           if (activeItem && activeRepoPath) {
             if (activeItem.category === 'Modified' || activeItem.category === 'Untracked') {
               await invoke('stage_file', { repoPath: activeRepoPath, filePath: activeItem.file });
-              loadStatus();
+              refreshGit();
             } else if (activeItem.category === 'Staged') {
               await invoke('unstage_file', { repoPath: activeRepoPath, filePath: activeItem.file });
-              loadStatus();
+              refreshGit();
             }
           }
         } else if (e.key === 'Enter') {
@@ -241,7 +188,7 @@ ${diffString}`;
     );
   }
 
-  if (!status?.is_repo) {
+  if (!status?.isRepo) {
     return (
       <div className="flex flex-col h-full w-full bg-windowBg/40">
         <div className="flex items-center px-4 h-[52px] border-b border-border/60 shrink-0 mt-1 gap-3">
@@ -310,7 +257,7 @@ ${diffString}`;
       <div className="flex items-center justify-between px-4 h-[52px] border-b border-border/60 shrink-0 mt-1">
         <div className="flex items-center gap-3">
           <GitBranch size={16} strokeWidth={2} className="text-emerald-400 shrink-0" />
-          <span className="text-[13px] font-semibold text-textMain/80">{status.repo_name || 'Repository'}</span>
+          <span className="text-[13px] font-semibold text-textMain/80">{activeProject?.name || 'Repository'}</span>
         </div>
         {status.branch && (
           <div className="flex items-center gap-3 px-3 py-1 bg-emerald-500/10 border border-emerald-500/20 rounded-md">
@@ -339,33 +286,33 @@ ${diffString}`;
         <div className="grid grid-cols-4 gap-3 mb-8">
           <div className="flex flex-col bg-white/5 border border-white/5 rounded-xl p-3">
             <span className="text-[11px] text-textMuted font-medium mb-1">Modified</span>
-            <span className="text-lg font-semibold text-amber-400/90">{status.modified.length}</span>
+            <span className="text-lg font-semibold text-amber-400/90">{status.modifiedCount}</span>
           </div>
           <div className="flex flex-col bg-white/5 border border-white/5 rounded-xl p-3">
             <span className="text-[11px] text-textMuted font-medium mb-1">Staged</span>
-            <span className="text-lg font-semibold text-emerald-400/90">{status.staged.length}</span>
+            <span className="text-lg font-semibold text-emerald-400/90">{status.stagedCount}</span>
           </div>
           <div className="flex flex-col bg-white/5 border border-white/5 rounded-xl p-3">
             <span className="text-[11px] text-textMuted font-medium mb-1">Untracked</span>
-            <span className="text-lg font-semibold text-blue-400/90">{status.untracked.length}</span>
+            <span className="text-lg font-semibold text-blue-400/90">{status.untrackedCount}</span>
           </div>
           <div className="flex flex-col bg-white/5 border border-white/5 rounded-xl p-3">
             <span className="text-[11px] text-textMuted font-medium mb-1">Conflicted</span>
-            <span className="text-lg font-semibold text-rose-400/90">{status.conflicted.length}</span>
+            <span className="text-lg font-semibold text-rose-400/90">{status.conflictedCount}</span>
           </div>
         </div>
 
-        {status.modified.length === 0 && status.staged.length === 0 && status.untracked.length === 0 && status.conflicted.length === 0 && (
+        {status.modifiedCount === 0 && status.stagedCount === 0 && status.untrackedCount === 0 && status.conflictedCount === 0 && (
           <div className="flex flex-col items-center justify-center py-12 opacity-50">
             <CheckCircle2 size={32} className="text-emerald-400 mb-3" />
             <span className="text-[13px] font-medium text-textMain">Working tree clean</span>
           </div>
         )}
 
-        {renderFileList("Conflicted", AlertTriangle, "text-rose-400", status.conflicted)}
-        {renderFileList("Staged", CheckCircle2, "text-emerald-400", status.staged)}
-        {renderFileList("Modified", FileEdit, "text-amber-400", status.modified)}
-        {renderFileList("Untracked", HelpCircle, "text-blue-400", status.untracked)}
+        {renderFileList("Conflicted", AlertTriangle, "text-rose-400", status.conflictedFiles)}
+        {renderFileList("Staged", CheckCircle2, "text-emerald-400", status.stagedFiles)}
+        {renderFileList("Modified", FileEdit, "text-amber-400", status.modifiedFiles)}
+        {renderFileList("Untracked", HelpCircle, "text-blue-400", status.untrackedFiles)}
 
       </div>
 
@@ -407,7 +354,7 @@ ${diffString}`;
                       setIsCommitOpen(false);
                       setCommitMessage('');
                       setToastMsg("Committed successfully");
-                      loadStatus();
+                      refreshGit();
                     } catch (err) {
                       console.error(err);
                       setToastMsg("Commit failed");

@@ -485,6 +485,7 @@ pub fn run() {
     });
 
     let builder = tauri::Builder::default()
+        .plugin(tauri_plugin_store::Builder::new().build())
         .manage(SysState {
             sys: Mutex::new(System::new_all()),
             networks: Mutex::new(Networks::new_with_refreshed_list()),

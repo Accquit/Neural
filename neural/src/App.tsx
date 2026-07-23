@@ -6,6 +6,7 @@ import { ChevronRight, ArrowLeft } from 'lucide-react';
 import { RootSearch } from './components/RootSearch';
 import { NavigationProvider, useNavigation } from './core/NavigationContext';
 import { QuickPanelProvider, useQuickPanel } from './core/QuickPanelContext';
+import { WorkspaceProvider } from './core/workspace/WorkspaceContext';
 import { QuickPanelHost } from './components/QuickPanelHost';
 import { SPOTIFY_PANEL_DEF } from './quickpanels/SpotifyPanel';
 import { getCurrentWindow } from '@tauri-apps/api/window';
@@ -266,11 +267,13 @@ function App() {
 
   return (
     <GlobalErrorBoundary>
-      <QuickPanelProvider>
-        <NavigationProvider>
-          <AppContent />
-        </NavigationProvider>
-      </QuickPanelProvider>
+      <WorkspaceProvider>
+        <QuickPanelProvider>
+          <NavigationProvider>
+            <AppContent />
+          </NavigationProvider>
+        </QuickPanelProvider>
+      </WorkspaceProvider>
     </GlobalErrorBoundary>
   );
 }

@@ -4,6 +4,7 @@ import { Search, Code } from 'lucide-react';
 import { CommandItem } from '../../components/CommandItem';
 import { Footer } from '../../components/Footer';
 import { useNavigation } from '../../core/NavigationContext';
+import { useWorkspaceContext } from '../../core/workspace/WorkspaceContext';
 
 interface Project {
   name: string;
@@ -12,6 +13,7 @@ interface Project {
 }
 
 export function ProjectManager() {
+  const { setActiveProject } = useWorkspaceContext();
   const [query, setQuery] = useState('');
   const [projects, setProjects] = useState<Project[]>([]);
   const [activeIndex, setActiveIndex] = useState(0);
@@ -72,6 +74,7 @@ export function ProjectManager() {
       } else if (e.key === 'Enter') {
         e.preventDefault();
         if (filteredProjects[activeIndex]) {
+          setActiveProject(filteredProjects[activeIndex].path);
           handleOpenProject(filteredProjects[activeIndex].path);
         }
       }
