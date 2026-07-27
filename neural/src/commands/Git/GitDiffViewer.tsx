@@ -8,7 +8,7 @@ import { Loader2, Sparkles, X } from 'lucide-react';
 
 interface DiffLine {
   old_line: number | null;
-  new_line: number | null;
+  new_line: number | null; 
   line_type: string;
   content: string;
 }
