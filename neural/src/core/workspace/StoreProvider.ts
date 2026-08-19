@@ -53,5 +53,27 @@ export const StoreProvider = {
     const store = await getStore();
     await store.set('aiContext', ctx);
     await store.save();
+  },
+
+  async getWorkspaceRoots(): Promise<string[]> {
+    const store = await getStore();
+    return await store.get<string[]>('workspaceRoots') || [];
+  },
+
+  async setWorkspaceRoots(roots: string[]): Promise<void> {
+    const store = await getStore();
+    await store.set('workspaceRoots', roots);
+    await store.save();
+  },
+
+  async getDiscoveredProjects(): Promise<WorkspaceProject[]> {
+    const store = await getStore();
+    return await store.get<WorkspaceProject[]>('discoveredProjects') || [];
+  },
+
+  async setDiscoveredProjects(projects: WorkspaceProject[]): Promise<void> {
+    const store = await getStore();
+    await store.set('discoveredProjects', projects);
+    await store.save();
   }
 };

@@ -10,13 +10,35 @@ struct Project {
     updated_at: u64,
 }
 
+/// Directories that should never be scanned into — generated, heavy, or non-project.
+const SKIP_DIRS: &[&str] = &[
+    "node_modules", ".git", "target", "dist", "build", ".next",
+    "__pycache__", ".venv", ".tox", ".cache", ".output", ".nuxt",
+    ".turbo", "out", "coverage", "vendor", ".gradle", ".idea",
+    ".vs", "bin", "obj", ".dart_tool", ".pub-cache",
+];
+
+/// Marker files that indicate a directory is a project root.
+const PROJECT_MARKERS: &[&str] = &[
+    ".git", "package.json", "Cargo.toml", "pyproject.toml",
+    "requirements.txt", "go.mod", "pubspec.yaml", "composer.json",
+    "build.gradle", "pom.xml", "Makefile", "CMakeLists.txt",
+];
+
 fn find_projects(dir: &Path, depth: u8, projects: &mut Vec<Project>) {
     if depth == 0 { return; }
-    
-    let is_project = vec![".git", "package.json", "Cargo.toml"]
+
+    // Skip junk directories by checking the leaf name
+    if let Some(name) = dir.file_name().and_then(|n| n.to_str()) {
+        if SKIP_DIRS.contains(&name) {
+            return;
+        }
+    }
+
+    let is_project = PROJECT_MARKERS
         .iter()
         .any(|f| dir.join(f).exists());
-        
+
     if is_project {
         let name = dir.file_name().unwrap_or_default().to_string_lossy().to_string();
         let metadata = fs::metadata(dir).ok();
@@ -24,15 +46,15 @@ fn find_projects(dir: &Path, depth: u8, projects: &mut Vec<Project>) {
             .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
             .map(|d| d.as_secs())
             .unwrap_or(0);
-            
+
         projects.push(Project {
             name,
             path: dir.to_string_lossy().to_string(),
             updated_at,
         });
-        return;
+        return; // Don't recurse into a project's subdirectories
     }
-    
+
     if let Ok(entries) = fs::read_dir(dir) {
         for entry in entries.flatten() {
             if let Ok(file_type) = entry.file_type() {
@@ -88,16 +110,21 @@ fn open_in_vscode(path: String) -> Result<(), String> {
         Command::new("cmd")
             .args(["/C", "code", &path])
             .spawn()
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| format!("Failed to open VS Code: {}. Is 'code' in your PATH?", e))?;
     }
     #[cfg(not(target_os = "windows"))]
     {
         Command::new("code")
             .arg(&path)
             .spawn()
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| format!("Failed to open VS Code: {}. Is 'code' in your PATH?", e))?;
     }
     Ok(())
+}
+
+#[tauri::command]
+fn check_path_exists(path: String) -> bool {
+    Path::new(&path).exists()
 }
 
 #[derive(Serialize)]
@@ -485,6 +512,7 @@ pub fn run() {
     });
 
     let builder = tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_store::Builder::new().build())
         .manage(SysState {
             sys: Mutex::new(System::new_all()),
@@ -571,7 +599,7 @@ pub fn run() {
         .manage(apps_state)
         .invoke_handler(tauri::generate_handler![
             update_window_bounds, scan_projects, open_in_vscode, get_project_status, open_in_terminal, reveal_in_explorer, open_in_cursor,
-            get_system_stats, get_clipboard_history, copy_to_clipboard, get_media_info, control_media,
+            check_path_exists, get_system_stats, get_clipboard_history, copy_to_clipboard, get_media_info, control_media,
             apps::get_apps, apps::refresh_apps, apps::launch_app,
             local_dev::get_local_services, local_dev::kill_process,
             git::get_git_status, git::get_file_diff, git::stage_file, git::unstage_file, git::stage_all, git::commit, git::get_staged_diff_string

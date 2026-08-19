@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useEffect, ReactNode, useRef } from 'react';
+import { createContext, useContext, useState, useEffect, ReactNode, useRef, useCallback } from 'react';
 import { 
   WorkspaceState, 
   WorkspaceActions, 
@@ -18,6 +18,9 @@ const WorkspaceContext = createContext<WorkspaceContextType | undefined>(undefin
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [activeProject, setActiveProjectState] = useState<WorkspaceProject | null>(null);
   const [recentProjects, setRecentProjects] = useState<WorkspaceProject[]>([]);
+  const [workspaceRoots, setWorkspaceRootsState] = useState<string[]>([]);
+  const [discoveredProjects, setDiscoveredProjectsState] = useState<WorkspaceProject[]>([]);
+  const [isScanning, setIsScanning] = useState(false);
   
   const [git, setGit] = useState(GitProvider.getEmptyContext());
   const [services, setServices] = useState([]);
@@ -34,6 +37,42 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const activeProjectRef = useRef(activeProject);
   activeProjectRef.current = activeProject;
 
+  // ─── Scanning ────────────────────────────────────────────────────────────
+  const scanWorkspaceRoots = useCallback(async (roots?: string[]) => {
+    const rootsToScan = roots ?? workspaceRoots;
+    if (rootsToScan.length === 0) {
+      setDiscoveredProjectsState([]);
+      StoreProvider.setDiscoveredProjects([]).catch(console.error);
+      return;
+    }
+
+    console.log('[WorkspaceContext] Scanning workspace roots:', rootsToScan);
+    setIsScanning(true);
+
+    try {
+      const rawProjects = await invoke<{name: string, path: string, updated_at: number}[]>(
+        'scan_projects', 
+        { basePaths: rootsToScan }
+      );
+
+      const projects: WorkspaceProject[] = rawProjects.map(p => ({
+        name: p.name,
+        absolutePath: p.path,
+        isFavorite: false,
+        lastOpened: p.updated_at * 1000, // convert seconds to ms
+      }));
+
+      console.log(`[WorkspaceContext] Discovered ${projects.length} projects`);
+      setDiscoveredProjectsState(projects);
+      StoreProvider.setDiscoveredProjects(projects).catch(console.error);
+    } catch (err) {
+      console.error('[WorkspaceContext] scan_projects failed:', err);
+    } finally {
+      setIsScanning(false);
+    }
+  }, [workspaceRoots]);
+
+  // ─── Persistence Loading ────────────────────────────────────────────────
   const loadPersistedState = async () => {
     console.log('[WorkspaceContext] Initialization started...');
     
@@ -47,50 +86,54 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       console.log('[WorkspaceContext] Loading from StoreProvider...');
       
       // Load all persisted state concurrently for speed
-      const [storedActive, storedRecent, storedFiles, storedAI] = await Promise.all([
+      const [storedActive, storedRecent, storedFiles, storedAI, storedRoots, storedDiscovered] = await Promise.all([
         StoreProvider.getActiveProject().catch(e => { console.error('Store error active:', e); return null; }),
         StoreProvider.getRecentProjects().catch(e => { console.error('Store error recent:', e); return []; }),
         StoreProvider.getRecentFiles().catch(e => { console.error('Store error files:', e); return []; }),
         StoreProvider.getAIContext().catch(e => { 
           console.error('Store error ai:', e); 
           return { currentTask: null, lastAction: null, summary: null }; 
-        })
+        }),
+        StoreProvider.getWorkspaceRoots().catch(e => { console.error('Store error roots:', e); return []; }),
+        StoreProvider.getDiscoveredProjects().catch(e => { console.error('Store error discovered:', e); return []; }),
       ]);
       
       console.log('[WorkspaceContext] Loaded Active Project:', storedActive);
+      console.log('[WorkspaceContext] Loaded Workspace Roots:', storedRoots);
+      console.log('[WorkspaceContext] Loaded Discovered Projects:', storedDiscovered.length);
 
-      if (storedActive) setActiveProjectState(storedActive);
+      // Verify the active project still exists
+      let validActiveProject = null;
+      if (storedActive) {
+        const exists = await invoke<boolean>('check_path_exists', { path: storedActive.absolutePath }).catch(() => false);
+        if (exists) {
+          validActiveProject = storedActive;
+        } else {
+          console.warn('[WorkspaceContext] Active project path no longer exists:', storedActive.absolutePath);
+          await StoreProvider.setActiveProject(null as any).catch(console.error);
+        }
+      }
+
+      if (validActiveProject) setActiveProjectState(validActiveProject);
       setRecentProjects(storedRecent);
       setRecentFiles(storedFiles);
       setAiContext(storedAI);
+      setWorkspaceRootsState(storedRoots);
+      
+      // Load cached discovered projects immediately for instant UI
+      setDiscoveredProjectsState(storedDiscovered);
 
-      // If we found an active project from cache, we can unblock the UI immediately
-      if (storedActive) {
-        setIsLoading(false);
-        console.log('[WorkspaceContext] UI unblocked early from cache.');
-      }
-
-      if (!storedActive) {
-        console.log('[WorkspaceContext] Scanning for projects as fallback...');
-        const scanPaths = ['d:\\comeback\\new projs'];
-        const projects = await invoke<{name: string, path: string, updated_at: number}[]>('scan_projects', { basePaths: scanPaths }).catch(e => {
-          console.error('[WorkspaceContext] scan_projects invoke failed:', e);
-          return [];
-        });
-        
-        if (projects.length > 0) {
-          const firstProj: WorkspaceProject = {
-            name: projects[0].name,
-            absolutePath: projects[0].path,
-            isFavorite: false,
-            lastOpened: Date.now()
-          };
-          setActiveProjectState(firstProj);
-          await StoreProvider.setActiveProject(firstProj).catch(e => console.error('Failed to save fallback project:', e));
-          console.log('[WorkspaceContext] Selected fallback project:', firstProj.name);
-        }
-      }
+      // We clear the loading state as soon as possible
+      setIsLoading(false);
       console.log('[WorkspaceContext] Persistence loading completed successfully.');
+      
+      // Then kick off a background rescan to refresh discovered projects
+      if (storedRoots.length > 0) {
+        // Use setTimeout so the UI renders the cached list first
+        setTimeout(() => {
+          scanWorkspaceRoots(storedRoots);
+        }, 100);
+      }
     } catch (e) {
       console.error('[WorkspaceContext] Fatal error during load workspace context:', e);
     } finally {
@@ -100,6 +143,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     }
   };
 
+  // ─── Refresh Providers ──────────────────────────────────────────────────
   const refreshGit = async () => {
     const project = activeProjectRef.current;
     if (project) {
@@ -124,6 +168,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     await Promise.all([refreshGit(), refreshServices()]);
   };
 
+  // ─── Actions ────────────────────────────────────────────────────────────
   const setActiveProject = async (path: string) => {
     // Basic extraction of name from path
     const name = path.split('\\').pop() || path.split('/').pop() || 'Unknown';
@@ -147,6 +192,30 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     // We must manually trigger refresh after changing project
     // Wait a tick for the ref to update or pass the path directly.
     setTimeout(refresh, 50);
+  };
+
+  const addWorkspaceRoot = async (path: string) => {
+    console.log('[WorkspaceContext] Adding workspace root:', path);
+    setWorkspaceRootsState(prev => {
+      // Avoid duplicates
+      if (prev.includes(path)) return prev;
+      const updated = [...prev, path];
+      StoreProvider.setWorkspaceRoots(updated).catch(console.error);
+      // Trigger a scan with the new roots
+      setTimeout(() => scanWorkspaceRoots(updated), 50);
+      return updated;
+    });
+  };
+
+  const removeWorkspaceRoot = async (path: string) => {
+    console.log('[WorkspaceContext] Removing workspace root:', path);
+    setWorkspaceRootsState(prev => {
+      const updated = prev.filter(r => r !== path);
+      StoreProvider.setWorkspaceRoots(updated).catch(console.error);
+      // Re-scan with the remaining roots
+      setTimeout(() => scanWorkspaceRoots(updated), 50);
+      return updated;
+    });
   };
 
   const addRecentFile = async (file: RecentFile) => {
@@ -192,6 +261,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const contextValue: WorkspaceContextType = {
     activeProject,
     recentProjects,
+    workspaceRoots,
+    discoveredProjects,
+    isScanning,
     git,
     services,
     recentFiles,
@@ -199,6 +271,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     isLoading,
     
     setActiveProject,
+    addWorkspaceRoot,
+    removeWorkspaceRoot,
+    scanWorkspaceRoots: () => scanWorkspaceRoots(),
     refresh,
     refreshGit,
     refreshServices,

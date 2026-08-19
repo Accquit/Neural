@@ -6,6 +6,7 @@ import { CommandItem } from './CommandItem';
 import { Footer } from './Footer';
 import { useNavigation } from '../core/NavigationContext';
 import { GeminiProvider } from '../core/ai/GeminiProvider';
+import { message } from '@tauri-apps/plugin-dialog';
 
 export interface GitCommit {
   hash: string;
@@ -221,7 +222,9 @@ Respond ONLY with JSON matching this schema:
       subtitle: 'Open VS Code & Terminal',
       icon: RotateCcw,
       onTrigger: () => {
-        invoke('open_in_vscode', { path: status.path }).catch(console.error);
+        invoke('open_in_vscode', { path: status.path }).catch((err) => {
+          message(String(err), { title: 'Editor Error', kind: 'error' });
+        });
         invoke('open_in_terminal', { path: status.path }).catch(console.error);
         pop();
       }
@@ -231,7 +234,9 @@ Respond ONLY with JSON matching this schema:
       title: 'Open in VS Code',
       icon: Code,
       onTrigger: () => {
-        invoke('open_in_vscode', { path: status.path }).catch(console.error);
+        invoke('open_in_vscode', { path: status.path }).catch((err) => {
+          message(String(err), { title: 'Editor Error', kind: 'error' });
+        });
         pop();
       }
     },

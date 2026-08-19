@@ -47,6 +47,11 @@ export interface WorkspaceState {
   activeProject: WorkspaceProject | null;
   recentProjects: WorkspaceProject[];
   
+  // Workspace Roots & Discovery
+  workspaceRoots: string[];
+  discoveredProjects: WorkspaceProject[];
+  isScanning: boolean;
+  
   // Ephemeral State
   git: GitContext;
   services: ServiceContext[];
@@ -59,6 +64,9 @@ export interface WorkspaceState {
 
 export interface WorkspaceActions {
   setActiveProject: (path: string) => Promise<void>;
+  addWorkspaceRoot: (path: string) => Promise<void>;
+  removeWorkspaceRoot: (path: string) => Promise<void>;
+  scanWorkspaceRoots: () => Promise<void>;
   refresh: () => Promise<void>;
   refreshGit: () => Promise<void>;
   refreshServices: () => Promise<void>;

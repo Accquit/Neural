@@ -1,27 +1,11 @@
 import { useState, useEffect } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import { Play, Pause, SkipBack, SkipForward, Music2, ListMusic } from 'lucide-react';
-import { motion, Variants } from 'framer-motion';
-import { CommandItem } from '../../components/CommandItem';
+import { Play, Pause, SkipBack, SkipForward, Music2 } from 'lucide-react';
+import { motion } from 'framer-motion';
 import { Footer } from '../../components/Footer';
 import { useNavigation } from '../../core/NavigationContext';
 
-const MOCK_PLAYLISTS = [
-  { id: '1', name: 'Deep Focus', tracks: 145 },
-  { id: '2', name: 'Coding Flow', tracks: 82 },
-  { id: '3', name: 'Lo-Fi Beats', tracks: 210 },
-  { id: '4', name: 'Synthwave', tracks: 54 },
-];
 
-const container: Variants = {
-  hidden: { opacity: 0 },
-  show: { opacity: 1, transition: { staggerChildren: 0.05 } }
-};
-
-const item: Variants = {
-  hidden: { opacity: 0, y: 10, scale: 0.98 },
-  show: { opacity: 1, y: 0, scale: 1, transition: { type: "spring", stiffness: 400, damping: 30 } }
-};
 
 interface MediaInfo {
   title: string;
@@ -31,7 +15,6 @@ interface MediaInfo {
 
 export function SpotifyIntegration() {
   const [mediaInfo, setMediaInfo] = useState<MediaInfo | null>(null);
-  const [activeIndex, setActiveIndex] = useState(0);
   const { pop } = useNavigation();
 
   useEffect(() => {
@@ -71,12 +54,6 @@ export function SpotifyIntegration() {
         e.preventDefault();
         e.stopPropagation();
         pop();
-      } else if (e.key === 'ArrowDown') {
-        e.preventDefault();
-        setActiveIndex(prev => (prev < MOCK_PLAYLISTS.length - 1 ? prev + 1 : prev));
-      } else if (e.key === 'ArrowUp') {
-        e.preventDefault();
-        setActiveIndex(prev => (prev > 0 ? prev - 1 : prev));
       } else if (e.code === 'Space') {
         e.preventDefault();
         controlMedia('toggle');
@@ -84,7 +61,7 @@ export function SpotifyIntegration() {
     };
     window.addEventListener('keydown', handleKeyDown, { capture: true });
     return () => window.removeEventListener('keydown', handleKeyDown, { capture: true });
-  }, [activeIndex, pop]);
+  }, [pop]);
 
   const isPlaying = mediaInfo?.is_playing ?? false;
   const title = mediaInfo?.title?.trim() || 'No Media Playing';
@@ -136,26 +113,6 @@ export function SpotifyIntegration() {
             </div>
          </motion.div>
 
-         <div>
-           <div className="text-[11px] text-textMuted uppercase font-semibold tracking-wider flex items-center gap-1.5 mb-2 px-1">
-             <ListMusic size={14} /> Playlists (Mock)
-           </div>
-           <motion.div variants={container} initial="hidden" animate="show" className="flex flex-col gap-1">
-             {MOCK_PLAYLISTS.map((pl, idx) => (
-               <motion.div variants={item} key={pl.id}>
-                 <CommandItem
-                   id={`pl-${pl.id}`}
-                   title={pl.name}
-                   subtitle={`${pl.tracks} tracks`}
-                   icon={Music2}
-                   active={idx === activeIndex}
-                   onMouseEnter={() => setActiveIndex(idx)}
-                   onClick={() => {}}
-                 />
-               </motion.div>
-             ))}
-           </motion.div>
-         </div>
       </div>
 
       <Footer />

@@ -86,6 +86,10 @@ export const AIService = {
 
     const config = AISettingsManager.getProviderSettings(providerId);
     
+    if (providerId !== 'ollama' && (!config.apiKey || config.apiKey.trim() === '')) {
+      throw new Error("AI isn't configured. Open Settings → AI to add a provider.");
+    }
+    
     return provider.generateText(prompt, {
       apiKey: config.apiKey,
       model: config.defaultModel,

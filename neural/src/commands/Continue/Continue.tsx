@@ -1,13 +1,15 @@
 import { useEffect, useMemo } from 'react';
 import { invoke } from '@tauri-apps/api/core';
+import { message } from '@tauri-apps/plugin-dialog';
 import { GitBranch, Clock, FolderGit2, Activity, ArrowRight, CheckCircle2, GitMerge, GitCommit, FileEdit, Cpu } from 'lucide-react';
 import { useNavigation } from '../../core/NavigationContext';
 import { useWorkspaceContext } from '../../core/workspace/WorkspaceContext';
 import { Footer } from '../../components/Footer';
 import { formatRelativeTime, truncatePath } from '../../lib/utils';
+import { WorkspaceList } from '../Workspace/WorkspaceList';
 
 export function Continue() {
-  const { pop } = useNavigation();
+  const { pop, push } = useNavigation();
   const { activeProject, git, services, aiContext, isLoading } = useWorkspaceContext();
 
   useEffect(() => {
@@ -18,13 +20,17 @@ export function Continue() {
         pop();
       } else if (e.key === 'Enter') {
         if (activeProject) {
-          invoke('open_in_vscode', { path: activeProject.absolutePath }).catch(console.error);
+          invoke('open_in_vscode', { path: activeProject.absolutePath }).catch((err) => {
+            message(String(err), { title: 'Editor Error', kind: 'error' });
+          });
+        } else {
+          push({ view: () => <WorkspaceList />, title: 'Projects', label: 'Projects' });
         }
       }
     };
     window.addEventListener('keydown', handleKeyDown, { capture: true });
     return () => window.removeEventListener('keydown', handleKeyDown, { capture: true });
-  }, [pop, activeProject]);
+  }, [pop, activeProject, push]);
 
   const nextAction = useMemo(() => {
     if (git.conflictedCount > 0) return { label: 'Resolve Git Conflicts', icon: <GitMerge size={16} />, color: 'text-rose-400 hover:text-rose-300', bg: 'bg-rose-500/10 hover:bg-rose-500/20 border-rose-500/20' };
@@ -33,12 +39,32 @@ export function Continue() {
     return { label: 'Resume Workspace', icon: <ArrowRight size={16} />, color: 'text-purple-400 hover:text-purple-300', bg: 'bg-purple-500/10 hover:bg-purple-500/20 border-purple-500/20' };
   }, [git]);
 
-  if (isLoading || !activeProject) {
+  if (isLoading) {
     return (
       <div className="flex flex-col h-full w-full bg-windowBg/40 items-center justify-center text-textMuted text-sm">
         <div className="animate-pulse flex flex-col items-center gap-4">
           <div className="w-8 h-8 border-2 border-purple-500 border-t-transparent rounded-full animate-spin"></div>
           <div>Loading Workspace Context...</div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!activeProject) {
+    return (
+      <div className="flex flex-col h-full w-full bg-windowBg/40 items-center justify-center text-textMain text-center px-6">
+        <FolderGit2 size={48} className="text-purple-500/50 mb-6" />
+        <h2 className="text-xl font-bold mb-2">Welcome to Neural</h2>
+        <p className="text-sm text-textMuted max-w-sm mb-8">
+          Add a workspace folder to discover your projects, or open a project directly.
+        </p>
+        <div className="flex flex-col gap-3 w-full max-w-[240px]">
+          <button 
+            onClick={() => push({ view: () => <WorkspaceList />, title: 'Projects', label: 'Projects' })}
+            className="flex items-center justify-center gap-2 px-4 py-2 bg-purple-500/10 hover:bg-purple-500/20 text-purple-400 border border-purple-500/20 rounded-lg text-sm font-medium transition-colors"
+          >
+            <FolderGit2 size={16} /> Browse Projects
+          </button>
         </div>
       </div>
     );
@@ -68,7 +94,9 @@ export function Continue() {
             <Clock size={12} /> {lastActiveStr}
           </span>
           <button 
-            onClick={() => invoke('open_in_vscode', { path: activeProject.absolutePath }).catch(console.error)}
+            onClick={() => invoke('open_in_vscode', { path: activeProject.absolutePath }).catch((err) => {
+              message(String(err), { title: 'Editor Error', kind: 'error' });
+            })}
             className="flex items-center gap-2 px-4 py-2 bg-white/5 hover:bg-white/10 text-textMain rounded-lg text-sm font-medium transition-colors border border-white/10"
           >
             Open in Editor <ArrowRight size={14} className="opacity-70" />
