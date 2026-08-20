@@ -12,6 +12,7 @@ export function SpotifyWebDashboard() {
   const [clientId, setClientId] = useState(SpotifyService.getClientId() || '');
   const [isLoadingAuth, setIsLoadingAuth] = useState(false);
   const [authError, setAuthError] = useState('');
+  const [showAdvanced, setShowAdvanced] = useState(false);
   const { pop } = useNavigation();
 
   // Dashboard State
@@ -25,57 +26,21 @@ export function SpotifyWebDashboard() {
   const inputRef = useRef<HTMLInputElement>(null);
 
   // --- Auth Flow ---
-  useEffect(() => {
-    const handleStorage = async (e: StorageEvent) => {
-      if (e.key === 'spotify_oauth_code' && e.newValue) {
-        setIsLoadingAuth(true);
-        try {
-          await SpotifyService.exchangeCode(e.newValue);
-          localStorage.removeItem('spotify_oauth_code'); // clean up
-          setIsAuthenticated(true);
-        } catch (err: any) {
-          setAuthError(err.message);
-        } finally {
-          setIsLoadingAuth(false);
-        }
-      }
-    };
-
-    window.addEventListener('storage', handleStorage);
-    return () => window.removeEventListener('storage', handleStorage);
-  }, []);
-
   const handleConnect = async () => {
-    if (!clientId.trim()) {
-      setAuthError('Client ID is required');
-      return;
-    }
     setAuthError('');
     setIsLoadingAuth(true);
     try {
-      const webview = await SpotifyService.initiateLogin(clientId.trim());
-      
-      webview.once('tauri://error', (e) => {
-        setIsLoadingAuth(false);
-        setAuthError('Failed to open login window: ' + String(e.payload));
-      });
-
-      // If the user closes the window before authenticating, reset the loading state
-      webview.once('tauri://destroyed', () => {
-        setIsLoadingAuth((prev) => {
-          if (prev) {
-            setAuthError('Authentication cancelled.');
-            return false;
-          }
-          return prev;
-        });
-      });
-      
+      // The new initiateLogin handles the browser, loopback listener, and token exchange.
+      await SpotifyService.initiateLogin(clientId.trim() || undefined);
+      setIsAuthenticated(true);
     } catch (err: any) {
       setAuthError(err.message);
+    } finally {
       setIsLoadingAuth(false);
     }
   };
+
+
 
   const handleLogout = () => {
     SpotifyService.logout();
@@ -210,42 +175,59 @@ export function SpotifyWebDashboard() {
   // --- Render Auth ---
   if (!isAuthenticated) {
     return (
-      <div className="flex flex-col h-full w-full bg-windowBg/40 items-center justify-center relative">
-        <div className="absolute top-4 left-4">
+      <div className="flex flex-col h-full w-full bg-windowBg/40 items-center justify-center relative p-6 box-border overflow-hidden">
+        <div className="absolute top-4 left-4 z-10">
           <button onClick={pop} className="text-textMuted hover:text-textMain px-2 py-1 rounded hover:bg-white/5 transition-colors text-sm">
             ← Back
           </button>
         </div>
         
-        <div className="w-full max-w-md p-8 glass-panel rounded-2xl flex flex-col items-center shadow-2xl border border-white/5">
-          <div className="w-16 h-16 rounded-full bg-[#1DB954]/20 flex items-center justify-center text-[#1DB954] mb-6">
+        <div className="w-full max-w-[340px] bg-black/20 backdrop-blur-3xl rounded-3xl flex flex-col items-center shadow-2xl border border-white/10 p-8 relative overflow-hidden box-border shrink-0">
+          <div className="w-16 h-16 rounded-full bg-[#1DB954]/20 flex items-center justify-center text-[#1DB954] mb-5 shrink-0">
             <Music2 size={32} />
           </div>
-          <h2 className="text-2xl font-bold text-white mb-2">Connect Spotify</h2>
-          <p className="text-center text-textMuted text-sm mb-8 leading-relaxed">
-            Neural uses the Spotify Web API for advanced features.
-            <br />
-            Create an app at <b>developer.spotify.com</b>, set the redirect URI to <code>http://127.0.0.1:1420/callback</code>, and paste your Client ID below.
+          <h2 className="text-xl font-bold text-white mb-2 text-center">Connect Spotify</h2>
+          <p className="text-center text-textMuted text-[13px] mb-6 leading-relaxed">
+            Connecting your account enables Spotify search, playback, library access, and other Web API features.
           </p>
 
-          <input
-            autoFocus
-            type="text"
-            placeholder="Spotify Client ID"
-            value={clientId}
-            onChange={(e) => setClientId(e.target.value)}
-            className="w-full bg-black/40 border border-white/10 rounded-xl px-4 py-3 text-white placeholder-textMuted/50 focus:outline-none focus:border-[#1DB954]/50 transition-colors mb-4 text-center font-mono text-sm tracking-wide"
-          />
-
-          {authError && <div className="text-rose-400 text-xs mb-4">{authError}</div>}
+          {authError && <div className="text-rose-400 text-[12px] mb-4 text-center w-full">{authError}</div>}
 
           <button
             onClick={handleConnect}
             disabled={isLoadingAuth}
-            className="w-full bg-[#1DB954] hover:bg-[#1ed760] text-black font-bold py-3 rounded-xl transition-all active:scale-95 flex items-center justify-center gap-2"
+            className="w-full bg-[#1DB954] hover:bg-[#1ed760] text-black font-semibold py-2.5 rounded-xl transition-all active:scale-95 flex items-center justify-center gap-2 text-sm shrink-0"
           >
-            {isLoadingAuth ? 'Connecting...' : <><LogIn size={18} /> Connect Account</>}
+            {isLoadingAuth ? 'Connecting...' : <><LogIn size={16} /> Connect Account</>}
           </button>
+
+          <div className="w-full mt-6">
+            <button 
+              onClick={() => setShowAdvanced(!showAdvanced)}
+              className="text-[11px] text-textMuted hover:text-textMain transition-colors w-full text-center"
+            >
+              {showAdvanced ? 'Hide Advanced Options' : 'Advanced Options'}
+            </button>
+            
+            {showAdvanced && (
+              <motion.div 
+                initial={{ opacity: 0, height: 0 }} 
+                animate={{ opacity: 1, height: 'auto' }} 
+                className="mt-4 flex flex-col gap-2 overflow-hidden box-border"
+              >
+                <div className="text-[10px] text-textMuted/70 text-center leading-tight px-2">
+                  Use your own Spotify Developer App Client ID.
+                </div>
+                <input
+                  type="text"
+                  placeholder="Custom Client ID"
+                  value={clientId}
+                  onChange={(e) => setClientId(e.target.value)}
+                  className="w-full bg-black/40 border border-white/10 rounded-lg px-3 py-2 text-white placeholder-textMuted/50 focus:outline-none focus:border-[#1DB954]/50 transition-colors text-center font-mono text-[11px] tracking-wide"
+                />
+              </motion.div>
+            )}
+          </div>
         </div>
       </div>
     );

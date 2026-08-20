@@ -220,7 +220,7 @@ function AppContent() {
   );
 }
 
-class GlobalErrorBoundary extends React.Component<any, { hasError: boolean, error: any }> {
+export class GlobalErrorBoundary extends React.Component<any, { hasError: boolean, error: any }> {
   constructor(props: any) {
     super(props);
     this.state = { hasError: false, error: null };
@@ -230,11 +230,12 @@ class GlobalErrorBoundary extends React.Component<any, { hasError: boolean, erro
   }
   render() {
     if (this.state.hasError) {
+      console.error("FATAL UI CRASH:", this.state.error);
       return (
-        <div className="flex flex-col h-full w-full bg-windowBg/90 p-8 items-center justify-center text-white z-50 absolute inset-0">
-          <div className="text-red-500 font-bold text-xl mb-4">Fatal UI Crash</div>
-          <pre className="text-xs bg-black/50 p-4 rounded max-w-full overflow-auto whitespace-pre-wrap">{String(this.state.error?.stack || this.state.error)}</pre>
-          <button onClick={() => window.location.reload()} className="mt-6 px-4 py-2 bg-white/10 rounded hover:bg-white/20">Reload App</button>
+        <div style={{ backgroundColor: '#ff0000', color: 'white', position: 'absolute', inset: 0, zIndex: 9999, padding: '2rem', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
+          <div style={{ fontWeight: 'bold', fontSize: '1.5rem', marginBottom: '1rem' }}>Fatal UI Crash</div>
+          <pre style={{ fontSize: '0.75rem', backgroundColor: 'rgba(0,0,0,0.5)', padding: '1rem', borderRadius: '4px', maxWidth: '100%', overflow: 'auto', whiteSpace: 'pre-wrap' }}>{String(this.state.error?.stack || this.state.error)}</pre>
+          <button onClick={() => window.location.reload()} style={{ marginTop: '1.5rem', padding: '0.5rem 1rem', backgroundColor: 'rgba(255,255,255,0.1)', borderRadius: '4px' }}>Reload App</button>
         </div>
       );
     }
@@ -243,6 +244,7 @@ class GlobalErrorBoundary extends React.Component<any, { hasError: boolean, erro
 }
 
 function App() {
+  console.log("NEURAL APP MOUNTED - App.tsx");
   useEffect(() => {
     if (window.location.search.includes('code=')) {
       const urlParams = new URLSearchParams(window.location.search);
@@ -266,15 +268,13 @@ function App() {
   }
 
   return (
-    <GlobalErrorBoundary>
-      <WorkspaceProvider>
-        <QuickPanelProvider>
-          <NavigationProvider>
-            <AppContent />
-          </NavigationProvider>
-        </QuickPanelProvider>
-      </WorkspaceProvider>
-    </GlobalErrorBoundary>
+    <WorkspaceProvider>
+      <QuickPanelProvider>
+        <NavigationProvider>
+          <AppContent />
+        </NavigationProvider>
+      </QuickPanelProvider>
+    </WorkspaceProvider>
   );
 }
 

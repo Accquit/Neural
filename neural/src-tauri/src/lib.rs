@@ -328,6 +328,7 @@ fn open_in_cursor(path: String) -> Result<(), String> {
 pub mod apps;
 pub mod local_dev;
 pub mod git;
+pub mod spotify_oauth;
 
 #[derive(Serialize)]
 pub struct MediaInfo {
@@ -602,7 +603,8 @@ pub fn run() {
             check_path_exists, get_system_stats, get_clipboard_history, copy_to_clipboard, get_media_info, control_media,
             apps::get_apps, apps::refresh_apps, apps::launch_app,
             local_dev::get_local_services, local_dev::kill_process,
-            git::get_git_status, git::get_file_diff, git::stage_file, git::unstage_file, git::stage_all, git::commit, git::get_staged_diff_string
+            git::get_git_status, git::get_file_diff, git::stage_file, git::unstage_file, git::stage_all, git::commit, git::get_staged_diff_string,
+            spotify_oauth::start_spotify_oauth
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

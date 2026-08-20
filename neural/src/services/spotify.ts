@@ -1,6 +1,11 @@
-import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
+import { invoke } from '@tauri-apps/api/core';
+import { openUrl } from '@tauri-apps/plugin-opener';
+import { listen } from '@tauri-apps/api/event';
 
-const REDIRECT_URI = 'http://127.0.0.1:1420/callback';
+// Neural's default client ID (Public Client)
+// Developers: Place your real Neural Client ID here when releasing.
+const DEFAULT_CLIENT_ID = '011d61c6b5ea4514ba1d48c82eb1856b';
+
 const SCOPES = [
   'user-read-playback-state',
   'user-modify-playback-state',
@@ -16,18 +21,24 @@ const SCOPES = [
 ].join(' ');
 
 // Storage Keys
+// Note: Storing tokens in localStorage is a known risk on desktop.
+// Future Task: Migrate this to a secure native storage backend like tauri-plugin-stronghold.
 const KEY_CLIENT_ID = 'SPOTIFY_CLIENT_ID';
 const KEY_ACCESS_TOKEN = 'SPOTIFY_ACCESS_TOKEN';
 const KEY_REFRESH_TOKEN = 'SPOTIFY_REFRESH_TOKEN';
 const KEY_EXPIRES_AT = 'SPOTIFY_EXPIRES_AT';
 
 export class SpotifyService {
-  static getClientId(): string | null {
-    return localStorage.getItem(KEY_CLIENT_ID);
+  static getClientId(): string {
+    return localStorage.getItem(KEY_CLIENT_ID) || DEFAULT_CLIENT_ID;
   }
 
   static setClientId(id: string) {
-    localStorage.setItem(KEY_CLIENT_ID, id);
+    if (!id || id === DEFAULT_CLIENT_ID) {
+      localStorage.removeItem(KEY_CLIENT_ID);
+    } else {
+      localStorage.setItem(KEY_CLIENT_ID, id);
+    }
   }
 
   static isAuthenticated(): boolean {
@@ -59,38 +70,82 @@ export class SpotifyService {
       .replace(/=+$/, '');
   }
 
-  static async initiateLogin(clientId: string) {
-    this.setClientId(clientId);
+  static async initiateLogin(customClientId?: string): Promise<void> {
+    if (customClientId) {
+      this.setClientId(customClientId);
+    }
+    const clientId = this.getClientId();
+    
     const codeVerifier = this.generateRandomString(128);
-    localStorage.setItem('spotify_code_verifier', codeVerifier);
+    const state = this.generateRandomString(64);
+    
+    // Store temporarily in case exchange needs it
+    sessionStorage.setItem('spotify_code_verifier', codeVerifier);
+    
     const codeChallenge = await this.generateCodeChallenge(codeVerifier);
+
+    // 1. Start Rust loopback listener on OS-assigned port
+    const redirectUri: string = await invoke('start_spotify_oauth', { state });
 
     const params = new URLSearchParams({
       client_id: clientId,
       response_type: 'code',
-      redirect_uri: REDIRECT_URI,
+      redirect_uri: redirectUri,
       scope: SCOPES,
       code_challenge_method: 'S256',
       code_challenge: codeChallenge,
+      state: state,
     });
 
     const authUrl = `https://accounts.spotify.com/authorize?${params.toString()}`;
 
-    // Open in a new Tauri window
-    const webview = new WebviewWindow(`spotify-auth-${Date.now()}`, {
-      url: authUrl,
-      title: 'Connect Spotify',
-      width: 500,
-      height: 700,
-      center: true,
-    });
+    return new Promise((resolve, reject) => {
+      let unlistenSuccess: (() => void) | null = null;
+      let unlistenError: (() => void) | null = null;
+      let unlistenTimeout: (() => void) | null = null;
 
-    return webview;
+      const cleanup = () => {
+        if (unlistenSuccess) unlistenSuccess();
+        if (unlistenError) unlistenError();
+        if (unlistenTimeout) unlistenTimeout();
+        sessionStorage.removeItem('spotify_code_verifier');
+      };
+
+      // Listen for Success Callback
+      listen<{code: string, redirect_uri: string}>('spotify-oauth-callback', async (event) => {
+        try {
+          await SpotifyService.exchangeCode(event.payload.code, event.payload.redirect_uri);
+          cleanup();
+          resolve();
+        } catch (e) {
+          cleanup();
+          reject(e);
+        }
+      }).then(u => unlistenSuccess = u);
+
+      // Listen for Errors
+      listen<string>('spotify-oauth-error', (event) => {
+        cleanup();
+        reject(new Error(`Spotify Auth Error: ${event.payload}`));
+      }).then(u => unlistenError = u);
+
+      // Listen for Timeout
+      listen('spotify-oauth-timeout', () => {
+        cleanup();
+        reject(new Error("Spotify Authentication timed out (3 minutes). Please try again."));
+      }).then(u => unlistenTimeout = u);
+
+      // 2. Open default browser natively
+      openUrl(authUrl).catch((e: Error) => {
+        cleanup();
+        reject(new Error(`Failed to open browser: ${e.message}`));
+      });
+    });
   }
 
-  static async exchangeCode(code: string) {
+  static async exchangeCode(code: string, redirectUri: string) {
     const clientId = this.getClientId();
-    const codeVerifier = localStorage.getItem('spotify_code_verifier');
+    const codeVerifier = sessionStorage.getItem('spotify_code_verifier');
     if (!clientId || !codeVerifier) throw new Error('Missing client ID or verifier');
 
     const res = await fetch('https://accounts.spotify.com/api/token', {
@@ -102,15 +157,18 @@ export class SpotifyService {
         client_id: clientId,
         grant_type: 'authorization_code',
         code,
-        redirect_uri: REDIRECT_URI,
+        redirect_uri: redirectUri,
         code_verifier: codeVerifier,
       }),
     });
 
-    if (!res.ok) throw new Error('Failed to exchange code');
+    if (!res.ok) {
+       const errText = await res.text();
+       throw new Error(`Failed to exchange code: ${errText}`);
+    }
+    
     const data = await res.json();
     this.saveTokens(data);
-    localStorage.removeItem('spotify_code_verifier');
   }
 
   static async refreshToken() {
@@ -131,8 +189,10 @@ export class SpotifyService {
     });
 
     if (!res.ok) {
-      this.logout();
-      throw new Error('Failed to refresh token');
+      if (res.status === 400 || res.status === 401) {
+          this.logout();
+      }
+      throw new Error(`Failed to refresh token: ${res.status}`);
     }
     const data = await res.json();
     this.saveTokens(data);
@@ -174,13 +234,33 @@ export class SpotifyService {
       },
     });
 
+    if (res.status === 429) {
+      const errorData = await res.json().catch(() => null);
+      if (errorData?.error?.reason === 'QUOTA_EXCEEDED' || errorData?.error?.message?.includes('quota')) {
+        throw new Error(`Spotify Development Mode quota exhausted. The app has reached its API limit.`);
+      }
+      const retryAfter = res.headers.get('Retry-After') || '5';
+      throw new Error(`Rate limited by Spotify. Try again in ${retryAfter} seconds.`);
+    }
+
+    if (res.status === 403) {
+      throw new Error(`Spotify Access Denied (403). If Neural is in Development Mode, your Spotify account must be one of the 5 explicitly allowlisted users.`);
+    }
+
+    if (res.status === 401) {
+       this.logout();
+       throw new Error(`Spotify Session Expired (401). Please log in again.`);
+    }
+
     if (res.status === 204) return null;
+
     if (!res.ok) {
       const errorData = await res.json().catch(() => null);
       console.error(`Spotify API Error [${endpoint}]:`, errorData);
       throw new Error(errorData?.error?.message || `API Error: ${res.status}`);
     }
-    return res.json();
+    
+    return res.json().catch(() => null);
   }
 
   static async getCurrentPlayback() {
