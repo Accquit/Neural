@@ -1,19 +1,21 @@
 import {
   FolderGit2, Bot, GitBranch, Monitor, Settings,
-  Clock, Star, Search, LayoutDashboard, RotateCcw,
-  BrainCircuit, Code2, HelpCircle, MessageSquare, GitCommit, FileText,
+  Clock, Search, LayoutDashboard, RotateCcw,
+  Code2, GitCommit, FileText,
   GitPullRequest, GitMerge, History, CheckSquare,
-  ActivitySquare, ClipboardList, Music2, Brain, AppWindow, Power,
-  Palette, Keyboard, Puzzle, SlidersHorizontal,
+  ActivitySquare, ClipboardList, Music2, Brain, AppWindow,
+  Palette,
 } from 'lucide-react';
 import { CommandModule, CategoryDef, CommandCategory } from '../core/types';
 import { ProjectManager } from './ProjectManager/ProjectManager';
+import { RecentProjects } from './ProjectManager/RecentProjects';
 import { SystemMonitor } from './SystemMonitor/SystemMonitor';
 import { ClipboardHistory } from './ClipboardHistory/ClipboardHistory';
 import { SpotifyIntegration } from './Spotify/SpotifyIntegration';
 import { SpotifyWebDashboard } from './Spotify/SpotifyWebDashboard';
 import { FocusMode } from './FocusMode/FocusMode';
-import { WorkspaceList } from './Workspace/WorkspaceList';
+
+import { ActiveProjectDashboard } from './Workspace/ActiveProjectDashboard';
 import { AppsDashboard } from './Apps/AppsDashboard';
 import { LocalDev } from './LocalDev';
 import { ThemesDashboard } from './Settings/ThemesDashboard';
@@ -70,7 +72,7 @@ export const COMMAND_REGISTRY: CommandModule[] = [
     category: 'projects',
     keywords: ['recent', 'workspace', 'history', 'open'],
     icon: Clock,
-    view: ProjectManager,
+    view: RecentProjects,
   },
   {
     id: 'search-projects',
@@ -81,14 +83,7 @@ export const COMMAND_REGISTRY: CommandModule[] = [
     icon: Search,
     view: ProjectManager,
   },
-  {
-    id: 'favorites',
-    title: 'Favorite Projects',
-    description: 'Your pinned workspaces',
-    category: 'projects',
-    keywords: ['pin', 'star', 'bookmark', 'favorite'],
-    icon: Star,
-  },
+
   {
     id: 'workspace-dashboard',
     title: 'Workspace Dashboard',
@@ -96,7 +91,7 @@ export const COMMAND_REGISTRY: CommandModule[] = [
     category: 'projects',
     keywords: ['dashboard', 'workspace', 'status', 'git', 'framework'],
     icon: LayoutDashboard,
-    view: WorkspaceList,
+    view: ActiveProjectDashboard,
   },
   {
     id: 'resume-workspace',
@@ -108,46 +103,7 @@ export const COMMAND_REGISTRY: CommandModule[] = [
   },
 
   // ── AI ─────────────────────────────────────────────────────────────────
-  {
-    id: 'workspace-memory',
-    title: 'Workspace Memory',
-    description: 'AI analysis of your current project state',
-    category: 'ai',
-    keywords: ['memory', 'analyze', 'summary', 'context', 'ai'],
-    icon: BrainCircuit,
-  },
-  {
-    id: 'review-code',
-    title: 'Review Code',
-    description: 'Get AI feedback on modified files',
-    category: 'ai',
-    keywords: ['review', 'code', 'feedback', 'check', 'quality'],
-    icon: Code2,
-  },
-  {
-    id: 'explain-error',
-    title: 'Explain Error',
-    description: 'Paste an error and get a clear explanation',
-    category: 'ai',
-    keywords: ['error', 'explain', 'debug', 'fix', 'help'],
-    icon: HelpCircle,
-  },
-  {
-    id: 'ai-chat',
-    title: 'AI Chat',
-    description: 'Chat with your AI assistant',
-    category: 'ai',
-    keywords: ['chat', 'ask', 'question', 'assistant'],
-    icon: MessageSquare,
-  },
-  {
-    id: 'generate-commit',
-    title: 'Generate Commit Message',
-    description: 'AI-generated commit from staged changes',
-    category: 'ai',
-    keywords: ['commit', 'generate', 'message', 'git', 'staged'],
-    icon: GitCommit,
-  },
+
   {
     id: 'summarize-changes',
     title: 'Summarize Changes',
@@ -263,14 +219,7 @@ export const COMMAND_REGISTRY: CommandModule[] = [
     icon: AppWindow,
     view: AppsDashboard,
   },
-  {
-    id: 'power-actions',
-    title: 'Power Actions',
-    description: 'Sleep, restart, shut down, or lock',
-    category: 'system',
-    keywords: ['power', 'sleep', 'restart', 'shutdown', 'lock', 'hibernate'],
-    icon: Power,
-  },
+
   {
     id: 'local-dev',
     title: 'Local Development',
@@ -300,30 +249,7 @@ export const COMMAND_REGISTRY: CommandModule[] = [
     icon: Palette,
     view: ThemesDashboard,
   },
-  {
-    id: 'hotkeys',
-    title: 'Hotkeys',
-    description: 'Configure global and local keyboard shortcuts',
-    category: 'settings',
-    keywords: ['hotkey', 'shortcut', 'keyboard', 'keybind'],
-    icon: Keyboard,
-  },
-  {
-    id: 'plugins',
-    title: 'Plugins',
-    description: 'Browse and install Neural plugins',
-    category: 'settings',
-    keywords: ['plugin', 'extension', 'install', 'addon'],
-    icon: Puzzle,
-  },
-  {
-    id: 'preferences',
-    title: 'Preferences',
-    description: 'General application preferences',
-    category: 'settings',
-    keywords: ['preferences', 'general', 'config', 'settings'],
-    icon: SlidersHorizontal,
-  },
+
 ];
 
 // ─── Helpers ──────────────────────────────────────────────────────────────

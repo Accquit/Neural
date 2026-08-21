@@ -7,6 +7,7 @@ import { useWorkspaceContext } from '../../core/workspace/WorkspaceContext';
 import { open } from '@tauri-apps/plugin-dialog';
 import { truncatePath } from '../../lib/utils';
 import { WorkspaceProject } from '../../core/workspace/types';
+import { ProjectDashboard } from '../../components/ProjectDashboard';
 
 type RenderItem = 
   | { type: 'action'; id: string; label: string; subtitle: string; icon: any; action: string }
@@ -26,7 +27,7 @@ export function WorkspaceList() {
   const [activeIndex, setActiveIndex] = useState(0);
   const [collapsedRoots, setCollapsedRoots] = useState<Set<string>>(new Set());
   const inputRef = useRef<HTMLInputElement>(null);
-  const { pop } = useNavigation();
+  const { pop, push } = useNavigation();
 
   const toggleRoot = (root: string) => {
     setCollapsedRoots(prev => {
@@ -127,9 +128,14 @@ export function WorkspaceList() {
     return () => window.removeEventListener('app-focused', focusInput);
   }, []);
 
-  const handleSelectProject = async (path: string) => {
-    await setActiveProject(path);
-    pop();
+  const handleSelectProject = async (project: WorkspaceProject) => {
+    await setActiveProject(project.absolutePath);
+    // Navigate to the project dashboard instead of just popping back
+    push({
+      view: () => <ProjectDashboard projectPath={project.absolutePath} projectName={project.name} enableAiMemory />,
+      title: project.name,
+      label: project.name,
+    });
   };
 
   const handleAddWorkspaceRoot = async () => {
@@ -155,8 +161,13 @@ export function WorkspaceList() {
         title: 'Open Project Folder',
       });
       if (selected && typeof selected === 'string') {
+        const name = selected.split('\\').pop() || selected.split('/').pop() || 'Project';
         await setActiveProject(selected);
-        pop();
+        push({
+          view: () => <ProjectDashboard projectPath={selected} projectName={name} enableAiMemory />,
+          title: name,
+          label: name,
+        });
       }
     } catch (err) {
       console.error('[WorkspaceList] Failed to open folder:', err);
@@ -175,7 +186,7 @@ export function WorkspaceList() {
     if (item.type === 'action') {
       handleAction(item.action);
     } else if (item.type === 'project') {
-      handleSelectProject(item.project.absolutePath);
+      handleSelectProject(item.project);
     } else if (item.type === 'root-header') {
       toggleRoot(item.root);
     }
@@ -251,7 +262,7 @@ export function WorkspaceList() {
                   icon={Code}
                   active={isActive}
                   onMouseEnter={() => setActiveIndex(idx)}
-                  onClick={() => handleSelectProject(item.project.absolutePath)}
+                  onClick={() => handleSelectProject(item.project)}
                 />
               );
             } else if (item.type === 'root-header') {

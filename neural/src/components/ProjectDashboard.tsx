@@ -5,7 +5,7 @@ import { motion, Variants } from 'framer-motion';
 import { CommandItem } from './CommandItem';
 import { Footer } from './Footer';
 import { useNavigation } from '../core/NavigationContext';
-import { GeminiProvider } from '../core/ai/GeminiProvider';
+import { AIService } from '../core/ai/AIService';
 import { message } from '@tauri-apps/plugin-dialog';
 
 export interface GitCommit {
@@ -108,7 +108,7 @@ Respond ONLY with JSON matching this schema:
   "workflow": "Development workflow"
 }`;
       try {
-        const res = await GeminiProvider.generateText(prompt, { model: 'gemini-3.5-flash', apiKey: 'AQ.Ab8RN6JiZMySjV_Ftdjr8MqoC0HdFHE8pf1QKoiLGu1R87QtnA' });
+        const res = await AIService.generateText(prompt);
         let jsonStr = res.text.trim();
         if (jsonStr.startsWith('```json')) jsonStr = jsonStr.slice(7, -3);
         else if (jsonStr.startsWith('```')) jsonStr = jsonStr.slice(3, -3);
@@ -179,7 +179,7 @@ Respond ONLY with JSON matching this schema:
   "blockers": ["blocker 1"]
 }`;
       try {
-        const res = await GeminiProvider.generateText(prompt, { model: 'gemini-3.5-flash', apiKey: 'AQ.Ab8RN6JiZMySjV_Ftdjr8MqoC0HdFHE8pf1QKoiLGu1R87QtnA' });
+        const res = await AIService.generateText(prompt);
         let jsonStr = res.text.trim();
         if (jsonStr.startsWith('```json')) jsonStr = jsonStr.slice(7, -3);
         else if (jsonStr.startsWith('```')) jsonStr = jsonStr.slice(3, -3);
