@@ -1,7 +1,5 @@
-# Tauri + React + Typescript
+# Neural
 
-This template should help get you started developing with Tauri, React and Typescript in Vite.
+The project README is at the repository root: [../README.md](../README.md).
 
-## Recommended IDE Setup
-
-- [VS Code](https://code.visualstudio.com/) + [Tauri](https://marketplace.visualstudio.com/items?itemName=tauri-apps.tauri-vscode) + [rust-analyzer](https://marketplace.visualstudio.com/items?itemName=rust-lang.rust-analyzer)
+App source, npm scripts, and the Tauri project live in this directory. Run `npm install` and `npm run tauri dev` from here.
